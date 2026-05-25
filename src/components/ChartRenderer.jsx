@@ -7,7 +7,8 @@ import {
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { PALETTES } from './ChartCustomizer';
-import { Download, Image as ImageIcon, FileText, Check, AlertTriangle } from 'lucide-react';
+import { Download, Image as ImageIcon, FileText, Check, AlertTriangle, TableProperties } from 'lucide-react';
+import CategoryDetailsTable from './CategoryDetailsTable';
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -28,10 +29,11 @@ const CustomTooltip = ({ active, payload, label }) => {
   return null;
 };
 
-export default function ChartRenderer({ data, config }) {
+export default function ChartRenderer({ data, config, onConfigChange }) {
   const chartRef = useRef(null);
   const [exporting, setExporting] = useState(false);
   const [exportedStatus, setExportedStatus] = useState(''); // 'png', 'pdf', ''
+  const [showDetailsTable, setShowDetailsTable] = useState(false);
   
   if (!data || data.length === 0 || !config.xAxisKey || config.yAxisKeys.length === 0) {
     return (
@@ -206,7 +208,8 @@ export default function ChartRenderer({ data, config }) {
         const pieKey = yAxisKeys[0];
         // Clean and group data points for Pie Chart to avoid overlap if there are too many slices
         let pieData = [...data];
-        if (pieData.length > 7) {
+        const shouldGroup = config.groupOthers !== false;
+        if (shouldGroup && pieData.length > 7) {
           const sorted = [...pieData].sort((a, b) => (Number(b[pieKey]) || 0) - (Number(a[pieKey]) || 0));
           const top = sorted.slice(0, 6);
           const othersCount = sorted.slice(6).reduce((sum, item) => sum + (Number(item[pieKey]) || 0), 0);
@@ -226,9 +229,14 @@ export default function ChartRenderer({ data, config }) {
               data={pieData}
               cx="50%"
               cy="50%"
-              labelLine={true}
-              label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
-              outerRadius={95}
+              labelLine={(props) => {
+                if (props.percent < 0.03) return null;
+                const pts = props.points;
+                if (!pts || pts.length < 2) return null;
+                return <line x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y} stroke={props.stroke} strokeWidth={1} fill="none" />;
+              }}
+              label={({ name, percent }) => percent >= 0.03 ? `${name} (${(percent * 100).toFixed(0)}%)` : null}
+              outerRadius={115}
               fill="#8884d8"
               dataKey={pieKey}
               nameKey={xAxisKey}
@@ -299,6 +307,17 @@ export default function ChartRenderer({ data, config }) {
     }
   };
 
+  const getTableData = () => {
+    const xAxisKey = config.xAxisKey;
+    const yAxisKey = config.yAxisKeys[0];
+    if (!xAxisKey || !yAxisKey) return [];
+    return data.map((item, index) => ({
+      name: item[xAxisKey],
+      value: item[yAxisKey],
+      color: colors[index % colors.length]
+    }));
+  };
+
   return (
     <div className="chart-viewer-container fade-in">
       <div className="chart-header">
@@ -307,6 +326,39 @@ export default function ChartRenderer({ data, config }) {
           {config.subtitle && <p>{config.subtitle}</p>}
         </div>
         <div className="chart-export-buttons">
+          {/* Toggle show all / group others */}
+          {onConfigChange && (config.type === 'pie' || config.aggregationEnabled) && data.length > 7 && (
+            <button 
+              className="btn btn-secondary btn-sm" 
+              style={{ 
+                border: '1px solid rgba(16, 185, 129, 0.25)', 
+                background: config.groupOthers === false ? 'rgba(16, 185, 129, 0.08)' : 'transparent',
+                fontWeight: config.groupOthers === false ? 600 : 400
+              }}
+              onClick={() => onConfigChange({ ...config, groupOthers: config.groupOthers === false })}
+              title="Alternar entre ver todos os itens ou agrupar os menores em 'Outros'"
+            >
+              {config.groupOthers === false ? 'Agrupar Menores' : 'Ver Todos'}
+            </button>
+          )}
+
+          {/* Toggle details table */}
+          {(config.type === 'pie' || config.aggregationEnabled) && (
+            <button 
+              className="btn btn-secondary btn-sm" 
+              style={{ 
+                border: '1px solid rgba(16, 185, 129, 0.25)', 
+                background: showDetailsTable ? 'rgba(16, 185, 129, 0.08)' : 'transparent',
+                fontWeight: showDetailsTable ? 600 : 400
+              }}
+              onClick={() => setShowDetailsTable(!showDetailsTable)}
+              title="Exibir tabela com a contagem exata de todas as categorias"
+            >
+              <TableProperties size={14} style={{ marginRight: '4px' }} />
+              {showDetailsTable ? 'Ocultar Detalhes' : 'Tabela de Detalhes'}
+            </button>
+          )}
+
           <button 
             className="btn btn-secondary btn-sm" 
             onClick={handleExportPNG}
@@ -344,9 +396,9 @@ export default function ChartRenderer({ data, config }) {
           justifyContent: 'center',
           gap: '1rem',
           padding: '2.5rem 1.5rem 1.5rem 1.5rem',
-          // Styled with active backdrop and border to match friendly green-white theme
           background: 'linear-gradient(135deg, #ffffff, #f0fdf4)',
-          boxShadow: 'var(--shadow-md)'
+          boxShadow: 'var(--shadow-md)',
+          borderRadius: 'var(--radius-md)'
         }}
       >
         {/* Render titles inside container for export capability */}
@@ -366,7 +418,20 @@ export default function ChartRenderer({ data, config }) {
             {renderChartContent()}
           </ResponsiveContainer>
         </div>
+
+        {config.type === 'pie' && data.length > 7 && config.groupOthers !== false && (
+          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '0.5rem 1.5rem 0 1.5rem', fontStyle: 'italic', textAlign: 'center' }}>
+            * As categorias menores foram agrupadas em "Outros" para facilitar a visualização. Habilite a <strong>Tabela de Detalhes</strong> ou selecione <strong>Ver Todos</strong> para inspecionar cada categoria individualmente.
+          </p>
+        )}
       </div>
+
+      {showDetailsTable && (
+        <CategoryDetailsTable 
+          data={getTableData()} 
+          title={`Tabela de Detalhes - ${config.title || 'Frequência'}`} 
+        />
+      )}
     </div>
   );
 }

@@ -39,7 +39,8 @@ const INITIAL_CONFIG = {
   filterOperator: 'contains',
   filterValue: '',
   aggregationEnabled: false,
-  aggregationGroupBy: ''
+  aggregationGroupBy: '',
+  groupOthers: true
 };
 
 export default function App() {
@@ -157,9 +158,12 @@ export default function App() {
       processed.forEach(row => {
         let val = row[config.aggregationGroupBy];
         if (val === undefined || val === null || String(val).trim() === '') {
-          val = 'Não informado';
-        } else {
-          val = String(val).trim();
+          return; // Skip blank cells (avoids counting empty rows in side-by-side tables)
+        }
+        val = String(val).trim();
+        if (val.length > 0) {
+          // Capitalize first letter to merge cases like "urogenital" and "Urogenital"
+          val = val.charAt(0).toUpperCase() + val.slice(1);
         }
         counts[val] = (counts[val] || 0) + 1;
       });
@@ -340,6 +344,7 @@ export default function App() {
                 <ChartRenderer 
                   data={processedData} 
                   config={displayConfig} 
+                  onConfigChange={setConfig}
                 />
               )}
 

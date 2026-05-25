@@ -4,7 +4,8 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid 
 } from 'recharts';
 import html2canvas from 'html2canvas';
-import { ShieldAlert, Users, Award, TrendingUp, Download, Plus, BarChart2, PieChart as PieIcon, X } from 'lucide-react';
+import { ShieldAlert, Users, Award, TrendingUp, Download, Plus, BarChart2, PieChart as PieIcon, X, TableProperties } from 'lucide-react';
+import CategoryDetailsTable from './CategoryDetailsTable';
 
 // Helper to clean and group vet complaints
 const cleanComplaint = (q) => {
@@ -46,6 +47,11 @@ const CustomTooltip = ({ active, payload }) => {
 export default function DashboardView({ data, columns }) {
   const [customChartCol, setCustomChartCol] = useState('');
   const [customChartType, setCustomChartType] = useState('bar'); // 'bar' or 'pie'
+  const [showAllComplaints, setShowAllComplaints] = useState(false);
+  const [showAllBreeds, setShowAllBreeds] = useState(false);
+  const [showAllCustom, setShowAllCustom] = useState(false);
+  const [showComplaintsTable, setShowComplaintsTable] = useState(false);
+  const [showCustomTable, setShowCustomTable] = useState(false);
   
   // Visibility states for the default cards
   const [visibleCharts, setVisibleCharts] = useState({
@@ -64,8 +70,8 @@ export default function DashboardView({ data, columns }) {
 
   // Dynamic column cleaning helper
   const getCleanHeader = (name) => {
-    if (name.startsWith('CÃES_')) return name.replace('CÃES_', '');
-    if (name.startsWith('GATOS_')) return name.replace('GATOS_', '');
+    if (name.startsWith('CÃES_')) return `Cachorro - ${name.replace('CÃES_', '')}`;
+    if (name.startsWith('GATOS_')) return `Gato - ${name.replace('GATOS_', '')}`;
     return name;
   };
 
@@ -191,16 +197,25 @@ export default function DashboardView({ data, columns }) {
       { name: 'Gatos', value: catsCount, percentage: ((catsCount / totalSpecies) * 100).toFixed(1) }
     ];
 
-    // Top 5 Complaints
+    // Top 5 or All Complaints
     const sortedComplaints = Object.keys(allComplaints)
       .map(name => ({ name, value: allComplaints[name] }))
       .sort((a, b) => b.value - a.value);
 
-    const totalComplaintsTop5 = sortedComplaints.slice(0, 5).reduce((sum, item) => sum + item.value, 0) || 1;
-    const complaintsData = sortedComplaints.slice(0, 5).map(item => ({
-      ...item,
-      percentage: ((item.value / totalComplaintsTop5) * 100).toFixed(1)
-    }));
+    let complaintsData = [];
+    if (showAllComplaints) {
+      const totalComplaintsAll = sortedComplaints.reduce((sum, item) => sum + item.value, 0) || 1;
+      complaintsData = sortedComplaints.map(item => ({
+        ...item,
+        percentage: ((item.value / totalComplaintsAll) * 100).toFixed(1)
+      }));
+    } else {
+      const totalComplaintsTop5 = sortedComplaints.slice(0, 5).reduce((sum, item) => sum + item.value, 0) || 1;
+      complaintsData = sortedComplaints.slice(0, 5).map(item => ({
+        ...item,
+        percentage: ((item.value / totalComplaintsTop5) * 100).toFixed(1)
+      }));
+    }
 
     // Sex Data
     const totalSex = Object.values(sexCounts).reduce((sum, val) => sum + val, 0) || 1;
@@ -208,34 +223,42 @@ export default function DashboardView({ data, columns }) {
       .map(name => ({ name, value: sexCounts[name], percentage: ((sexCounts[name] / totalSex) * 100).toFixed(1) }))
       .filter(item => item.value > 0);
 
-    // Top 5 Breeds
-    const breedData = Object.keys(allBreeds)
+    // Top 8 or All Breeds
+    const sortedBreeds = Object.keys(allBreeds)
       .map(name => ({ name, value: allBreeds[name] }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 8);
+      .sort((a, b) => b.value - a.value);
+
+    const breedData = showAllBreeds ? sortedBreeds : sortedBreeds.slice(0, 8);
 
     // Calculate dynamic 5th custom chart data
     let customChartData = [];
+    let customChartDataFull = [];
+    let customChartDataOriginalLength = 0;
     if (customChartCol) {
       const counts = {};
       data.forEach(row => {
         let val = row[customChartCol];
         if (val === undefined || val === null || String(val).trim() === '') {
-          val = 'Não informado';
-        } else {
-          val = String(val).trim();
+          return; // Skip empty cells (prevents counting blanks as "Não informado")
+        }
+        val = String(val).trim();
+        if (val.length > 0) {
+          val = val.charAt(0).toUpperCase() + val.slice(1);
         }
         counts[val] = (counts[val] || 0) + 1;
       });
 
-      customChartData = Object.keys(counts)
+      customChartDataFull = Object.keys(counts)
         .map(key => ({ name: key, value: counts[key] }))
         .sort((a, b) => b.value - a.value);
 
+      customChartData = customChartDataFull;
+      customChartDataOriginalLength = customChartDataFull.length;
+
       // Slice group for Pie
-      if (customChartType === 'pie' && customChartData.length > 7) {
-        const top = customChartData.slice(0, 6);
-        const othersCount = customChartData.slice(6).reduce((sum, item) => sum + item.value, 0);
+      if (customChartType === 'pie' && customChartDataFull.length > 7 && !showAllCustom) {
+        const top = customChartDataFull.slice(0, 6);
+        const othersCount = customChartDataFull.slice(6).reduce((sum, item) => sum + item.value, 0);
         if (othersCount > 0) {
           top.push({ name: 'Outros', value: othersCount });
         }
@@ -243,9 +266,25 @@ export default function DashboardView({ data, columns }) {
       }
     }
 
-    // Colors matching user's Plotly dashboard
+    // Colors matching user's Plotly dashboard (expanded for high contrast)
     const speciesColors = ['#3498db', '#e74c3c']; // Cães: Blue, Gatos: Red
-    const complaintColors = ['#2ecc71', '#f1c40f', '#9b59b6', '#e67e22', '#95a5a6']; // Plotly colors
+    const complaintColors = [
+      '#ef4444', // Crimson Red
+      '#3b82f6', // Bright Blue
+      '#10b981', // Emerald Green
+      '#f59e0b', // Amber Yellow
+      '#8b5cf6', // Violet Purple
+      '#f97316', // Orange
+      '#ec4899', // Pink
+      '#06b6d4', // Cyan
+      '#14b8a6', // Teal
+      '#6366f1', // Indigo
+      '#a855f7', // Purple
+      '#e11d48', // Rose
+      '#059669', // Deep Green
+      '#d97706', // Dark Yellow/Orange
+      '#0891b2'  // Deep Cyan
+    ];
     const sexColors = ['#0ea5e9', '#ec4899', '#94a3b8']; // Blue, Pink, Gray
 
     const anyChartVisible = visibleCharts.species || visibleCharts.complaints || visibleCharts.gender || visibleCharts.breeds || customChartCol;
@@ -418,7 +457,7 @@ export default function DashboardView({ data, columns }) {
                         cx="50%"
                         cy="50%"
                         innerRadius={0}
-                        outerRadius={60}
+                        outerRadius={80}
                         dataKey="value"
                         label={({ name, percentage }) => `${name}: ${percentage}%`}
                         style={{ outline: 'none' }}
@@ -433,18 +472,39 @@ export default function DashboardView({ data, columns }) {
               </div>
             )}
 
-            {/* Chart 2: Top 5 Queixas Clínicas */}
             {visibleCharts.complaints && (
               <div ref={cardComplaintsRef} className="glass-card" style={{ minHeight: '420px', display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', borderBottom: '1px solid rgba(0,0,0,0.06)', paddingBottom: '0.75rem' }}>
                   <h4 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0 }}>
-                    Top 5 Queixas Clínicas (Geral)
+                    {showAllComplaints ? 'Todas as Queixas Clínicas' : 'Top 5 Queixas Clínicas'}
                   </h4>
-                  <div style={{ display: 'flex', gap: '0.25rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <button 
+                      className="btn btn-secondary btn-sm" 
+                      style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', border: '1px solid rgba(16, 185, 129, 0.25)' }}
+                      onClick={() => setShowAllComplaints(!showAllComplaints)}
+                    >
+                      {showAllComplaints ? 'Ver Top 5' : 'Ver Todas'}
+                    </button>
+                    <button 
+                      className="btn btn-secondary btn-sm" 
+                      style={{ 
+                        padding: '0.2rem 0.5rem', 
+                        fontSize: '0.75rem', 
+                        border: '1px solid rgba(16, 185, 129, 0.25)',
+                        background: showComplaintsTable ? 'rgba(16, 185, 129, 0.08)' : 'transparent',
+                        fontWeight: showComplaintsTable ? 600 : 400
+                      }}
+                      onClick={() => setShowComplaintsTable(!showComplaintsTable)}
+                      title="Exibir tabela de detalhes com todas as queixas"
+                    >
+                      <TableProperties size={13} style={{ marginRight: '3px' }} />
+                      Tabela
+                    </button>
                     <button 
                       className="btn btn-secondary btn-sm" 
                       style={{ padding: '0.2rem 0.4rem', border: 'none', background: 'transparent', boxShadow: 'none', color: 'var(--text-secondary)' }}
-                      onClick={() => handleExportCard(cardComplaintsRef, 'top_queixas_clinicas')}
+                      onClick={() => handleExportCard(cardComplaintsRef, showAllComplaints ? 'todas_queixas_clinicas' : 'top_queixas_clinicas')}
                       title="Baixar PNG"
                     >
                       <Download size={15} />
@@ -468,10 +528,16 @@ export default function DashboardView({ data, columns }) {
                         data={complaintsData}
                         cx="50%"
                         cy="50%"
-                        innerRadius={30}
-                        outerRadius={60}
+                        innerRadius={40}
+                        outerRadius={80}
                         dataKey="value"
-                        label={({ name, percentage }) => `${percentage}%`}
+                        label={({ name, percent }) => percent >= 0.03 ? `${(percent * 100).toFixed(0)}%` : null}
+                        labelLine={(props) => {
+                          if (props.percent < 0.03) return null;
+                          const pts = props.points;
+                          if (!pts || pts.length < 2) return null;
+                          return <line x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y} stroke={props.stroke} strokeWidth={1} fill="none" />;
+                        }}
                         style={{ outline: 'none' }}
                       >
                         {complaintsData.map((entry, index) => (
@@ -481,6 +547,15 @@ export default function DashboardView({ data, columns }) {
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
+                {showComplaintsTable && (
+                  <CategoryDetailsTable 
+                    data={sortedComplaints.map((item, index) => ({
+                      ...item,
+                      color: complaintColors[index % complaintColors.length]
+                    }))} 
+                    title="Distribuição Detalhada de Queixas Clínicas" 
+                  />
+                )}
               </div>
             )}
 
@@ -520,9 +595,15 @@ export default function DashboardView({ data, columns }) {
                         cx="50%"
                         cy="50%"
                         innerRadius={0}
-                        outerRadius={60}
+                        outerRadius={80}
                         dataKey="value"
-                        label={({ name, percentage }) => `${name}: ${percentage}%`}
+                        label={({ name, percent }) => percent >= 0.03 ? `${name}: ${(percent * 100).toFixed(0)}%` : null}
+                        labelLine={(props) => {
+                          if (props.percent < 0.03) return null;
+                          const pts = props.points;
+                          if (!pts || pts.length < 2) return null;
+                          return <line x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y} stroke={props.stroke} strokeWidth={1} fill="none" />;
+                        }}
                         style={{ outline: 'none' }}
                       >
                         {sexData.map((entry, index) => (
@@ -540,13 +621,20 @@ export default function DashboardView({ data, columns }) {
               <div ref={cardBreedsRef} className="glass-card" style={{ minHeight: '400px', display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', borderBottom: '1px solid rgba(0,0,0,0.06)', paddingBottom: '0.75rem' }}>
                   <h4 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0 }}>
-                    Top Raças Atendidas
+                    {showAllBreeds ? 'Todas as Raças Atendidas' : 'Top Raças Atendidas'}
                   </h4>
-                  <div style={{ display: 'flex', gap: '0.25rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <button 
+                      className="btn btn-secondary btn-sm" 
+                      style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', border: '1px solid rgba(16, 185, 129, 0.25)' }}
+                      onClick={() => setShowAllBreeds(!showAllBreeds)}
+                    >
+                      {showAllBreeds ? 'Ver Top 8' : 'Ver Todas'}
+                    </button>
                     <button 
                       className="btn btn-secondary btn-sm" 
                       style={{ padding: '0.2rem 0.4rem', border: 'none', background: 'transparent', boxShadow: 'none', color: 'var(--text-secondary)' }}
-                      onClick={() => handleExportCard(cardBreedsRef, 'top_racas_atendidas')}
+                      onClick={() => handleExportCard(cardBreedsRef, showAllBreeds ? 'todas_racas_atendidas' : 'top_racas_atendidas')}
                       title="Baixar PNG"
                     >
                       <Download size={15} />
@@ -561,16 +649,18 @@ export default function DashboardView({ data, columns }) {
                     </button>
                   </div>
                 </div>
-                <div style={{ flex: 1, minHeight: '280px' }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={breedData} layout="vertical" margin={{ top: 5, right: 20, left: 30, bottom: 5 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(16, 185, 129, 0.08)" />
-                      <XAxis type="number" stroke="var(--text-secondary)" style={{ fontSize: '0.8rem' }} />
-                      <YAxis dataKey="name" type="category" stroke="var(--text-secondary)" width={110} style={{ fontSize: '0.75rem', fontWeight: 500 }} />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Bar dataKey="value" fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+                <div style={{ flex: 1, minHeight: '280px', maxHeight: '500px', overflowY: 'auto' }}>
+                  <div style={{ height: showAllBreeds ? `${Math.max(280, breedData.length * 28)}px` : '100%' }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={breedData} layout="vertical" margin={{ top: 5, right: 20, left: 30, bottom: 5 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(16, 185, 129, 0.08)" />
+                        <XAxis type="number" stroke="var(--text-secondary)" style={{ fontSize: '0.8rem' }} />
+                        <YAxis dataKey="name" type="category" stroke="var(--text-secondary)" width={110} style={{ fontSize: '0.75rem', fontWeight: 500 }} />
+                        <Tooltip content={<CustomTooltip />} />
+                        <Bar dataKey="value" fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
               </div>
             )}
@@ -582,7 +672,31 @@ export default function DashboardView({ data, columns }) {
                   <h4 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0 }}>
                     Distribuição de {getCleanHeader(customChartCol)}
                   </h4>
-                  <div style={{ display: 'flex', gap: '0.25rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    {customChartType === 'pie' && customChartDataOriginalLength > 7 && (
+                      <button 
+                        className="btn btn-secondary btn-sm" 
+                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', border: '1px solid rgba(16, 185, 129, 0.25)' }}
+                        onClick={() => setShowAllCustom(!showAllCustom)}
+                      >
+                        {showAllCustom ? 'Agrupar Menores' : 'Ver Todos'}
+                      </button>
+                    )}
+                    <button 
+                      className="btn btn-secondary btn-sm" 
+                      style={{ 
+                        padding: '0.2rem 0.5rem', 
+                        fontSize: '0.75rem', 
+                        border: '1px solid rgba(16, 185, 129, 0.25)',
+                        background: showCustomTable ? 'rgba(16, 185, 129, 0.08)' : 'transparent',
+                        fontWeight: showCustomTable ? 600 : 400
+                      }}
+                      onClick={() => setShowCustomTable(!showCustomTable)}
+                      title="Exibir tabela de detalhes com todos os itens"
+                    >
+                      <TableProperties size={13} style={{ marginRight: '3px' }} />
+                      Tabela
+                    </button>
                     <button 
                       className="btn btn-secondary btn-sm" 
                       style={{ padding: '0.2rem 0.4rem', border: 'none', background: 'transparent', boxShadow: 'none', color: 'var(--text-secondary)' }}
@@ -612,9 +726,15 @@ export default function DashboardView({ data, columns }) {
                           cx="50%"
                           cy="50%"
                           innerRadius={0}
-                          outerRadius={60}
+                          outerRadius={85}
                           dataKey="value"
-                          label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                          label={({ name, percent }) => percent >= 0.03 ? `${name}: ${(percent * 100).toFixed(0)}%` : null}
+                          labelLine={(props) => {
+                            if (props.percent < 0.03) return null;
+                            const pts = props.points;
+                            if (!pts || pts.length < 2) return null;
+                            return <line x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y} stroke={props.stroke} strokeWidth={1} fill="none" />;
+                          }}
                           style={{ outline: 'none' }}
                         >
                           {customChartData.map((entry, index) => (
@@ -633,6 +753,20 @@ export default function DashboardView({ data, columns }) {
                     )}
                   </ResponsiveContainer>
                 </div>
+                {customChartType === 'pie' && customChartDataOriginalLength > 5 && (
+                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '0.5rem 1.5rem 1rem 1.5rem', fontStyle: 'italic', textAlign: 'center' }}>
+                    * Nota: Rótulos menores que 3% foram ocultados para evitar sobreposição. Alterne para o formato de **Barras** ou passe o mouse sobre as fatias para ver detalhes.
+                  </p>
+                )}
+                {showCustomTable && (
+                  <CategoryDetailsTable 
+                    data={customChartDataFull.map((item, index) => ({
+                      ...item,
+                      color: complaintColors[index % complaintColors.length]
+                    }))} 
+                    title={`Distribuição Detalhada - ${getCleanHeader(customChartCol)}`} 
+                  />
+                )}
               </div>
             )}
 
@@ -667,10 +801,9 @@ export default function DashboardView({ data, columns }) {
     data.forEach(row => {
       let val = row[col.name];
       if (val === undefined || val === null || String(val).trim() === '') {
-        val = 'Não informado';
-      } else {
-        val = String(val).trim();
+        return; // Skip empty cells
       }
+      val = String(val).trim();
       counts[val] = (counts[val] || 0) + 1;
     });
 
@@ -723,9 +856,15 @@ export default function DashboardView({ data, columns }) {
                         data={chart.chartData}
                         cx="50%"
                         cy="50%"
-                        outerRadius={55}
+                        outerRadius={70}
                         dataKey="value"
-                        label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                        label={({ name, percent }) => percent >= 0.03 ? `${name}: ${(percent * 100).toFixed(0)}%` : null}
+                        labelLine={(props) => {
+                          if (props.percent < 0.03) return null;
+                          const pts = props.points;
+                          if (!pts || pts.length < 2) return null;
+                          return <line x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y} stroke={props.stroke} strokeWidth={1} fill="none" />;
+                        }}
                         style={{ outline: 'none' }}
                       >
                         {chart.chartData.map((entry, index) => (

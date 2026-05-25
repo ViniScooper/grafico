@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, RotateCcw, Search, ChevronLeft, ChevronRight, Dog, Cat, Layers } from 'lucide-react';
+import { Plus, Trash2, RotateCcw, Search, ChevronLeft, ChevronRight, Dog, Cat, Layers, Download } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 export default function DataEditor({ 
   data, 
@@ -119,6 +120,31 @@ export default function DataEditor({
     onDataChange(updatedData);
   };
 
+  const handleExportExcel = () => {
+    // Generate worksheet from data array
+    const cleanedData = data.map(row => {
+      const cleanRow = { ...row };
+      delete cleanRow._originalIndex;
+      return cleanRow;
+    });
+    
+    const worksheet = XLSX.utils.json_to_sheet(cleanedData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Dados Clínicos");
+    
+    // Auto-fit column widths
+    const maxLens = {};
+    cleanedData.forEach(row => {
+      Object.keys(row).forEach(key => {
+        const valStr = String(row[key] || '');
+        maxLens[key] = Math.max(maxLens[key] || key.length, valStr.length);
+      });
+    });
+    worksheet['!cols'] = Object.keys(maxLens).map(key => ({ wch: maxLens[key] + 3 }));
+
+    XLSX.writeFile(workbook, "animais_clinica_atualizado.xlsx");
+  };
+
   // Helper to strip prefix for clean headers
   const getCleanHeader = (name) => {
     if (name.startsWith('CÃES_')) return name.replace('CÃES_', '');
@@ -150,6 +176,14 @@ export default function DataEditor({
                 <RotateCcw size={14} /> Restaurar
               </button>
             )}
+            <button 
+              className="btn btn-secondary btn-sm" 
+              onClick={handleExportExcel} 
+              style={{ padding: '0.5rem 0.8rem', border: '1px solid var(--color-primary)', color: 'var(--color-success)' }}
+              title="Baixar planilha editada em formato Excel (.xlsx)"
+            >
+              <Download size={14} /> Baixar Planilha
+            </button>
             <button className="btn btn-primary btn-sm" onClick={handleAddRow} style={{ padding: '0.5rem 0.8rem' }}>
               <Plus size={14} /> Adicionar Paciente
             </button>

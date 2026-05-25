@@ -2,6 +2,26 @@ import React from 'react';
 import { BarChart2, TrendingUp, AreaChart, PieChart, Compass, Activity, Eye, EyeOff, Sliders, ChevronDown } from 'lucide-react';
 
 const PALETTES = [
+  { 
+    name: 'Arco-Íris Vibrante', 
+    colors: [
+      '#ef4444', // Crimson Red
+      '#3b82f6', // Bright Blue
+      '#10b981', // Emerald Green
+      '#f59e0b', // Amber Yellow
+      '#8b5cf6', // Violet Purple
+      '#f97316', // Orange
+      '#ec4899', // Pink
+      '#06b6d4', // Cyan
+      '#14b8a6', // Teal
+      '#6366f1', // Indigo
+      '#a855f7', // Purple
+      '#e11d48', // Rose
+      '#059669', // Deep Green
+      '#d97706', // Dark Yellow/Orange
+      '#0891b2'  // Deep Cyan
+    ] 
+  },
   { name: 'Menta Verde', colors: ['#10b981', '#059669', '#34d399', '#0d9488', '#6ee7b7'] },
   { name: 'Azul Pacífico', colors: ['#0284c7', '#0369a1', '#38bdf8', '#075985', '#bae6fd'] },
   { name: 'Frutas Tropicais', colors: ['#f43f5e', '#ea580c', '#eab308', '#ec4899', '#facc15'] },
@@ -129,10 +149,12 @@ export default function ChartCustomizer({
               checked={config.aggregationEnabled}
               onChange={(e) => {
                 const checked = e.target.checked;
+                const newGroupBy = checked ? (config.aggregationGroupBy || allColumnNames[0]) : '';
                 onConfigChange({
                   ...config,
                   aggregationEnabled: checked,
-                  aggregationGroupBy: checked ? (config.aggregationGroupBy || allColumnNames[0]) : ''
+                  aggregationGroupBy: newGroupBy,
+                  title: checked ? `Frequência de ${newGroupBy}` : config.title
                 });
               }}
               style={{ accentColor: 'var(--color-primary)' }}
@@ -147,15 +169,36 @@ export default function ChartCustomizer({
             <select
               className="select-field"
               value={config.aggregationGroupBy}
-              onChange={(e) => onConfigChange({ ...config, aggregationGroupBy: e.target.value })}
+              onChange={(e) => {
+                const newGroupBy = e.target.value;
+                onConfigChange({ 
+                  ...config, 
+                  aggregationGroupBy: newGroupBy,
+                  title: `Frequência de ${newGroupBy}`
+                });
+              }}
             >
               {allColumnNames.map(name => (
                 <option key={name} value={name}>{name}</option>
               ))}
             </select>
-            <p className="input-helper" style={{ fontSize: '0.75rem' }}>
+            <p className="input-helper" style={{ fontSize: '0.75rem', marginBottom: '0.75rem' }}>
               Excelente para analisar dados qualitativos/textos (ex: Raça, Sexo, Queixa) contando a ocorrência de cada termo.
             </p>
+          </div>
+        )}
+
+        {(config.aggregationEnabled || config.type === 'pie') && (
+          <div className="form-group" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+              <input
+                type="checkbox"
+                checked={config.groupOthers !== false}
+                onChange={(e) => onConfigChange({ ...config, groupOthers: e.target.checked })}
+                style={{ accentColor: 'var(--color-primary)' }}
+              />
+              Agrupar categorias menores em "Outros"
+            </label>
           </div>
         )}
       </div>
