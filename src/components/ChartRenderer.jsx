@@ -219,7 +219,7 @@ export default function ChartRenderer({ data, config }) {
           pieData = top;
         }
         return (
-          <PieChart margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+          <PieChart margin={{ top: 20, right: 20, left: 20, bottom: 20 }}>
             <Tooltip content={<CustomTooltip />} />
             {showLegend && <Legend wrapperStyle={{ paddingTop: '1rem', fontSize: '0.85rem' }} />}
             <Pie
@@ -228,7 +228,7 @@ export default function ChartRenderer({ data, config }) {
               cy="50%"
               labelLine={true}
               label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
-              outerRadius={120}
+              outerRadius={95}
               fill="#8884d8"
               dataKey={pieKey}
               nameKey={xAxisKey}
